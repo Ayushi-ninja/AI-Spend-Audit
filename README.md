@@ -1,60 +1,164 @@
-AI Spend Audit
-A free web app that audits your team's AI tool spend — Cursor, Claude, ChatGPT, GitHub Copilot and more — and tells you exactly where you're overpaying and what to switch to. Built as a lead generation tool for Credex, a marketplace for discounted AI credits.
-
-Screenshots
-alt text
-
-Live URL
-prompt-ledger-zewt.vercel.app
-
-Quick Start
-Prerequisites
-Node.js 20+
-A Supabase project
-An Anthropic API key
-A Resend API key
-Install and run locally
+# AI Spend Audit
+ 
+**Find out where your team is overpaying for AI tools, and what to switch to.**
+ 
+AI Spend Audit is a free web app that audits your team's spend on tools like Cursor, Claude, ChatGPT and GitHub Copilot. You enter your plans and seat counts, and it returns an itemized report: what you're paying, what you could be paying, and why.
+ 
+Built as a lead-generation tool for [Credex](https://credex.rocks), a marketplace for discounted AI credits.
+ 
+**Live demo:** [prompt-ledger-zewt.vercel.app](https://prompt-ledger-zewt.vercel.app)
+ 
+<!-- Add 2-3 screenshots to /docs/screenshots and uncomment:
+![Audit input form](docs/screenshots/input.png)
+![Audit results](docs/screenshots/results.png)
+-->
+ 
+---
+ 
+## Features
+ 
+- **Instant audit.** Results render in the browser the moment you submit the form (under 5 ms), with no loading screen.
+- **Per-tool recommendations.** Each tool gets a clear verdict (keep, downgrade, or switch) with the reasoning shown.
+- **Total savings estimate.** A monthly and annual figure you can take straight to finance.
+- **AI-written summary.** The Anthropic API generates a plain-English summary in the background while you read the numbers.
+- **Shareable reports.** Every audit gets a unique public URL.
+- **Email delivery.** Optionally email yourself the report (via Resend) after you've seen the results.
+- **Spam protection.** A honeypot field plus rate limiting, with no CAPTCHA friction.
+## Tech Stack
+ 
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js + TypeScript |
+| Database | Supabase (PostgreSQL) |
+| AI summary | Anthropic API |
+| Email | Resend |
+| Hosting | Vercel |
+ 
+## How It Works
+ 
+```
+User fills form
+      │
+      ▼
+Rules engine runs in the browser (deterministic, <5 ms)
+      │
+      ├──► Results page renders immediately
+      │
+      └──► Background request: Anthropic API writes the summary
+                  │
+                  ▼
+            Audit saved to Supabase  ──►  Public shareable URL
+                  │
+                  ▼
+        Optional email capture  ──►  Report sent via Resend
+```
+ 
+---
+ 
+## Quick Start
+ 
+### Prerequisites
+ 
+- Node.js 20+
+- A [Supabase](https://supabase.com) project
+- An [Anthropic API key](https://console.anthropic.com)
+- A [Resend](https://resend.com) API key
+### 1. Clone and install
+ 
+```bash
 git clone https://github.com/Ayushi-ninja/AI-Spend-Audit
-cd promptledger
+cd AI-Spend-Audit/promptledger
 npm install
-Create .env.local:
-
+```
+ 
+### 2. Configure environment variables
+ 
+Create a `.env.local` file in the `promptledger` folder:
+ 
+```bash
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
 ANTHROPIC_API_KEY=your_anthropic_key
 RESEND_API_KEY=your_resend_key
 RESEND_FROM_EMAIL=onboarding@resend.dev
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-Run the Supabase migration:
-
+```
+ 
+> `ANTHROPIC_API_KEY` and `RESEND_API_KEY` are server-side secrets. Never prefix them with `NEXT_PUBLIC_`, and never commit `.env.local`.
+ 
+### 3. Set up the database
+ 
+Run this in the Supabase SQL editor:
+ 
+```sql
 create table audits (
-  id uuid primary key default gen_random_uuid(),
-  created_at timestamptz default now(),
-  public_url_id text unique not null,
-  audit_input jsonb not null,
-  audit_result jsonb not null,
-  email text,
-  company_name text,
-  role text
+  id              uuid primary key default gen_random_uuid(),
+  created_at      timestamptz default now(),
+  public_url_id   text unique not null,
+  audit_input     jsonb not null,
+  audit_result    jsonb not null,
+  email           text,
+  company_name    text,
+  role            text
 );
+ 
 create index audits_public_url_id_idx on audits(public_url_id);
-Start the dev server:
-
+```
+ 
+### 4. Run the dev server
+ 
+```bash
 npm run dev
-Open http://localhost:3000
-
-Deploy to Vercel
+```
+ 
+Open [http://localhost:3000](http://localhost:3000).
+ 
+### Deploy to Vercel
+ 
+```bash
 npm install -g vercel
 vercel
-Add all environment variables in the Vercel dashboard under Settings → Environment Variables.
-
-Decisions
-1. Audit engine is hardcoded rules, not AI. Using AI to decide whether a user should downgrade their Cursor plan would produce inconsistent, hard-to-audit results. A finance person needs to agree with the reasoning. Deterministic rules with cited pricing data are more trustworthy and cheaper to run.
-
-2. Results shown before email capture. Every tool that gates results behind email loses 60–80% of users before they see value. Showing the audit instantly and capturing email after means users who give their email have already seen the savings number and are genuinely interested.
-
-3. Local computation before API response. The audit engine runs in the browser immediately on form submit (<5ms). The results page shows instantly while the Anthropic API call runs in the background. This makes the app feel fast even though the full round-trip takes 3–4 seconds.
-
-4. Supabase over Firebase. SQL query flexibility matters for future analytics — filtering audits by savings threshold, tool combination, or team size requires joins that are awkward in Firestore. Supabase also has a more generous free tier for storage.
-
-5. Honeypot over hCaptcha for spam protection. hCaptcha adds friction for real users. A hidden form field that bots fill but humans don't catches the majority of automated submissions with zero UX cost. Rate limiting handles the rest.
+```
+ 
+Then add every variable from `.env.local` under **Settings → Environment Variables** in the Vercel dashboard. Set `NEXT_PUBLIC_APP_URL` to your production URL.
+ 
+---
+ 
+## Design Decisions
+ 
+### 1. The audit engine is hardcoded rules, not AI
+ 
+Asking an LLM whether someone should downgrade their Cursor plan would give inconsistent answers that are hard to verify. A finance person needs to agree with the reasoning. Deterministic rules backed by cited pricing data are more trustworthy, reproducible, and cheaper to run. AI is used only where it's strong: writing the narrative summary.
+ 
+### 2. Results are shown before email capture
+ 
+Tools that gate results behind an email form lose a large share of users before they see any value. Here, the audit appears instantly and email is requested afterward, so the people who do share their email have already seen their savings number and are genuinely interested.
+ 
+### 3. Local computation before the API response
+ 
+The rules engine runs in the browser on submit, so the results page appears immediately. The Anthropic call happens in the background. The full round trip takes 3–4 seconds, but the app feels instant.
+ 
+### 4. Supabase over Firebase
+ 
+Future analytics (filtering audits by savings threshold, tool combination, or team size) are natural in SQL and awkward in Firestore. Supabase's free tier is also more generous for storage.
+ 
+### 5. Honeypot over hCaptcha
+ 
+hCaptcha adds friction for real users. A hidden form field that bots fill in and humans don't catches most automated submissions at zero UX cost. Rate limiting handles the rest.
+ 
+---
+ 
+## Roadmap
+ 
+- [ ] Add more tools and pricing tiers to the rules engine
+- [ ] Automated tests for the audit rules
+- [ ] Admin dashboard for analytics on saved audits
+- [ ] PDF export of the report
+## Contributing
+ 
+Issues and pull requests are welcome. For larger changes, please open an issue first to discuss what you'd like to change.
+ 
+## Author
+ 
+**Ayushi Rajput** · [GitHub](https://github.com/Ayushi-ninja) · [LinkedIn](https://www.linkedin.com/in/ayushi-rajput-91aa5b28b/)
+ 
